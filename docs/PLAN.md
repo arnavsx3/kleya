@@ -1,0 +1,145 @@
+# Kleya — scope and resume bullets
+
+> Living document. It changes as milestones land. Any number in brackets is a
+> placeholder until a committed run produces it.
+
+## 1. Goal
+
+Replace Synapse on the resume as the third project.
+
+- **Primary:** Resume A — cloud / DevOps / SRE.
+- **Secondary:** Resume B reuses bullets 1 and 2.
+- **Genre:** overload and degradation. Cassian measures interruption and cost;
+  Bix measures regional failure and recovery. Kleya measures what a service
+  does when offered load exceeds what it can serve.
+
+## 2. The project
+
+A small service that **rejects work instead of collapsing**. Past its capacity,
+a service without protection queues everything, so latency explodes and it
+stays broken after the traffic stops. Kleya caps in-flight requests at what
+Postgres can serve and answers the rest immediately with `429 + Retry-After`.
+
+## 3. Stack
+
+- Node.js + TypeScript + Express
+- PostgreSQL with `pg`, pool size 25
+- `prom-client`, Prometheus, Grafana
+- k6 on a **separate machine**
+- Docker Compose for local work, then **one CloudFormation template** to EKS
+  for the final measured run only (tear it down after)
+
+## 4. Architecture
+
+`k6 (open loop)` → `Express API` (in-flight counter) → `Postgres` (pool 25),
+with Prometheus and Grafana on the side.
+
+- The handler runs `SELECT pg_sleep(0.2)` and **holds the connection for the
+  whole request**, so `L = 200 ms` exactly.
+- The server does **not** cancel queued work when a client disconnects (the
+  Express default). Without that, A's queue never fills.
+
+## 5. Configs
+
+| Config | Behavior |
+|---|---|
+| **A** — no protection | No counter. Requests wait in the pool's line. `connectionTimeoutMillis: 10000`, and a timeout returns a 5xx. |
+| **C** — admission control | Counter `in_flight ≤ 25`, otherwise `429 + Retry-After`. `connectionTimeoutMillis: 2` is a backstop only. Release the counter in a `finally` block. |
+
+**Pool setup (both):** open all 25 connections at boot, set
+`idleTimeoutMillis: 0` and `keepAlive: true`. Otherwise idle connections close
+and C sends false 429s on cold ones.
+
+**Release order (C):** release the DB connection *before* decrementing the
+counter. The invariant is `counter ≥ connections in use`; decrementing first
+lets a new request take a slot and hit a not-yet-returned connection, causing a
+false 429 from the 2 ms backstop.
+
+## 6. Definitions
+
+| Term | Definition |
+|---|---|
+| offered | requests/sec from k6's load scenario. Excludes the probe. |
+| admitted | 2xx + 5xx |
+| **on-time goodput** | 2xx finished within **2 s**, per second |
+| shed | 429 ÷ offered |
+| p99 | k6 `http_req_duration{expected_response:true}` (2xx only). In A, skip the first 5 s of the plateau while the queue fills. |
+| **C₀** | measured capacity: the rate where 2xx/s on **C** stops rising and 429s begin. Expect a bit under 125 RPS. |
+| recovery tail | `t(last slow probe) − t(load stop)`. A probe is slow if it takes longer than the threshold, or fails (5xx or timeout). |
+| threshold | `1.5 × p99_idle` |
+
+`p99_idle` comes from a **120 s baseline** at 5 RPS on an unloaded service,
+measured per config.
+
+## 7. Measurement
+
+- **Open-loop load only.** `ramping-arrival-rate` to find `C₀`;
+  `constant-arrival-rate` for a **90 s plateau at 3 × C₀**.
+- **Two runs per config**, same script, set by a `DEADLINE` env var:
+  - 2 s timeout → on-time goodput
+  - 25 s timeout → p99
+- **Probe:** 5 RPS, low priority, 25 s timeout in both runs, runs until
+  load stop + 120 s, excluded from offered load. Ignore a 429 in the first
+  second after the stop.
+- **Validity check:** `dropped_iterations == 0`. If it isn't, use 2× instead
+  of 3× or a bigger load machine.
+
+## 8. Expected results (sanity check only — not claims)
+
+Derived with Little's law (`in-flight = RPS × L`). Replace with measurements.
+
+| | on-time goodput | shed | p99 (admitted) | recovery tail |
+|---|---|---|---|---|
+| **A** at 3×C₀ | about 0 | none (5xx instead) | about 10.2 s (capped by the pool timeout) | about 10 s |
+| **C** at 3×C₀ | about C₀ | about 67% (`1 − 1/3`) | about 200 ms | about 0 s |
+
+## 9. Milestones
+
+**M1 — Service and knee.** Express, Postgres, the handler, pool warmup,
+counter, and metrics (`http_requests_total{status}`, duration histogram,
+`in_flight`, pool gauges, `on_time_goodput`, event-loop lag). Write the k6
+script (ramp, plateau, probe, `DEADLINE`). Capture the idle baselines.
+*Done when:* `C₀` is recorded, repeatable, and `dropped_iterations` is 0.
+
+**M2 — Compare.** Run A and C at 3 × C₀, both runs each.
+*Done when:* one table (p99, on-time goodput, shed, timeouts, recovery tail)
+and one chart (on-time goodput vs offered load, two lines).
+
+**M3 — Cloud.** One CloudFormation template, final EKS run, cost per 1M
+successful requests, write-up. With R replicas, limits stay per pod and C₀ is
+per pod, so recompute 3×.
+*Done when:* every bullet is filled from EKS numbers.
+
+## 10. Resume bullets (placeholders only)
+
+**Resume A**
+
+1. Held p99 at `[X]ms` for admitted requests at 3× measured capacity (vs
+   `[Z]s` without admission control, pool-timeout-capped) on
+   `[N] × [instance type]`, shedding `[Y]%` with 429 + `Retry-After`.
+2. Raised on-time goodput (2xx within 2 s) from `[A]` to `[G]` RPS at 3×
+   capacity.
+3. Removed a `[C]s` recovery tail after load stopped.
+
+**Resume B:** reuse bullets 1 and 2.
+
+Note on `[Z]`: A's p99 is pinned by `connectionTimeoutMillis: 10000`, and
+timed-out requests become 5xx, so they're excluded from
+`expected_response:true`. Always label it pool-timeout-capped.
+
+## 11. ADRs
+
+1. **In-flight limit over rate limit** — it adapts when latency changes.
+2. **`429 + Retry-After` over 503** — it tells clients to back off.
+3. **Open-loop load and the two-deadline measurement** — closed-loop load hides
+   the collapse.
+
+## 12. Rules
+
+1. Open-loop load only.
+2. `dropped_iterations == 0`, or the run is invalid.
+3. 429 is shed, not an error. Never use 503 for deliberate rejection.
+4. p99 counts admitted 2xx only, and the bullet says "for admitted requests."
+5. Derive first, measure second.
+6. Every number names its setup (instance type, count, replicas).
+7. No number goes on the resume until it is measured.
