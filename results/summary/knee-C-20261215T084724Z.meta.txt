@@ -1,0 +1,13 @@
+run=knee-C-20261215T084724Z
+kind=knee-ramp
+config=C
+deadline=25s
+ramp=10-200rps-over-120s-hold-20s
+started_at=20261215T084724Z
+git_commit=efeaefff853e957bd497d5431126878ddffdf49f
+kernel=Linux 7.0.0-44-generic
+cpu_count=8
+mem_total=7.0Gi
+k6=k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
+docker=Docker version 29.10.1, build c48360f
+api_image=sha256:f2f1cfa083d302ad2d98892133063ba783f0c0e59b1c75fb26ff03f7a7cb181a
