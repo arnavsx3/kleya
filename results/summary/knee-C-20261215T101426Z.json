@@ -1,0 +1,26 @@
+{
+  "phase": "load",
+  "config": "C",
+  "skipSeconds": 0,
+  "requests": 16674,
+  "byStatus": {
+    "200": 13059,
+    "429": 3615
+  },
+  "byClass": {
+    "429": 3615,
+    "2xx": 13059,
+    "5xx": 0,
+    "timeout": 0,
+    "other": 0
+  },
+  "spanSeconds": 149.89428662109376,
+  "p50Ms": 202.659619,
+  "p95Ms": 203.3374742,
+  "p99Ms": 204.1989993,
+  "p999Ms": 206.90882686799998,
+  "maxMs": 211.908443,
+  "onTimeGoodputRequests": 13059,
+  "onTimeGoodputRps": 87.12139931664535,
+  "droppedIterations": 0
+}
