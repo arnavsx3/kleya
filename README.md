@@ -7,9 +7,9 @@ one thing: it admits only the work it can finish on time and rejects the rest
 with `429 + Retry-After`. Everything here measures what that buys — and what
 it costs.
 
-> **Status:** M1 in progress. The service, observability stack, and load
-> harness are built. No measured numbers yet; every result below is a target
-> until the runs are committed.
+> **Status:** M1 complete. Local `C₀ = 120 RPS`, confirmed by two knee ramps.
+> M2 — the A vs C comparison at 3 × `C₀` — is next. Local numbers are not
+> resume numbers; those come from the final EKS run.
 
 ## The problem
 
@@ -64,6 +64,21 @@ It instruments the recovery tail: `t(last slow probe) − t(load stop)`, where
 
 A run is valid only if `dropped_iterations == 0`. If k6 cannot keep up with the
 offered rate, the offered rate is a lie.
+
+## Results so far
+
+Local stack: 8 vCPU, 7.0 GiB RAM, k6 co-located with the API. These runs fix
+`C₀`; they are not resume numbers.
+
+| Run | Config | Load | Result |
+|---|---|---|---|
+| `idle-C-20261215T084232Z` | C | 5 RPS, 120 s | p99 205.4 ms |
+| `idle-A-20261215T084508Z` | A | 5 RPS, 120 s | p99 206.5 ms |
+| `knee-C-20261215T084724Z` | C | 10→200 RPS over 120 s, 20 s hold | 2xx plateau 120–121 RPS, 429s from ~117 RPS, p99 204.1 ms, 0 drops, 0 5xx |
+| `knee-C-20261215T101426Z` | C | 10→200 RPS over 120 s, 20 s hold | 2xx plateau 120–121 RPS, 429s from ~117 RPS, p99 204.2 ms, 0 drops, 0 5xx |
+
+The two knee ramps agree, so `C₀ = 120 RPS` for this stack. Full summaries are
+under `results/summary/`.
 
 ## Run locally
 

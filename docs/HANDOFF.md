@@ -3,8 +3,8 @@
 **Last updated:** 2026-12-15  
 **Repo:** <https://github.com/arnavsx3/kleya>  
 **Local:** `~/Projects/kleya`  
-**Branch:** `main` at `9360c9b`, clean and pushed  
-**Current state:** M1 is one repeat knee run away from done. Docker Compose is up; the API is running Config C.
+**Branch:** `main`, clean and pushed  
+**Current state:** M1 is done — `C₀ = 120 RPS` from two agreeing knee ramps. Next up is M2. Docker Compose is up; the API is running Config C.
 
 Read [`PLAN.md`](PLAN.md) first — it is the source of truth for scope and measurement. This file is the current state and the next session's checklist.
 
@@ -114,6 +114,7 @@ Local machine: **8 vCPU, 7.0 GiB RAM**, k6 co-located with the service. Docker 2
 | `idle-C-20261215T084232Z` | C | 120 s, 5 RPS | p99 **205.4 ms**, 599/600 complete, drops 0 |
 | `idle-A-20261215T084508Z` | A | 120 s, 5 RPS | p99 **206.5 ms**, 599/600 complete, drops 0 |
 | `knee-C-20261215T084724Z` | C | 10→200 RPS over 120 s, 20 s hold, 5 RPS probe | 2xx plateaus **120–121 RPS**; 429s begin around **117 RPS**; admitted p99 **204.1 ms**; 0 drops; 0 5xx |
+| `knee-C-20261215T101426Z` | C | 10→200 RPS over 120 s, 20 s hold, 5 RPS probe | 2xx plateaus **120–121 RPS**; 429s begin around **117 RPS**; admitted p99 **204.2 ms**; 0 drops; 0 5xx |
 
 The “599/600” is the final scheduled iteration being interrupted by the 120 s scenario end, not a dropped iteration.
 
@@ -124,38 +125,17 @@ Idle thresholds for the probe:
 
 Committed summaries are under `results/summary/`. Raw k6 output is under `results/raw/` and gitignored.
 
-**C₀ is not final yet.** The first knee run suggests ~120 RPS with the 5 RPS probe active, but it has only been run once.
+**C₀ = 120 RPS** for the local stack, with the 5 RPS probe active. Two knee ramps agree on the plateau, the 429 onset, and p99.
 
 Important: in the knee k6 summary, `http_req_failed` includes 429s. That is not an error rate for this experiment. Use the analyzer's status breakdown.
 
 ---
 
-## 4. M1 remaining
+## 4. M1 — closed
 
 M1 definition: service, warm pool, counter, metrics, k6 script, idle baselines; **C₀ recorded, repeatable, `dropped_iterations == 0`**.
 
-Remaining work:
-
-1. Run the C knee ramp a second time:
-
-   ```bash
-   cd ~/Projects/kleya
-   docker compose ps
-   scripts/run-knee.sh C
-   ```
-
-2. Validate the second run:
-   - `dropped_iterations: 0`
-   - no 5xx
-   - 2xx plateau in the same 120–121 RPS range
-   - 429 onset in the same range
-   - p99 for admitted requests around 204 ms
-
-3. If it agrees, record `C₀` in `docs/PLAN.md` and README, and mark M1 done. If it does not agree, run a third ramp before recording anything.
-
-4. Commit and push the result and docs. Small commits; the user explicitly asked for frequent commits.
-
-Do not call C₀ repeatable from one run.
+Done 2026-12-15. Two C knee ramps agree (see §3), both with 0 drops and 0 5xx. `C₀ = 120 RPS` is recorded in `PLAN.md` and the README. Local M1 numbers only — the final value is re-measured on EKS in M3.
 
 ---
 

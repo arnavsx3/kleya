@@ -64,7 +64,7 @@ false 429 from the 2 ms backstop.
 | **on-time goodput** | 2xx finished within **2 s**, per second |
 | shed | 429 ÷ offered |
 | p99 | k6 `http_req_duration{expected_response:true}` (2xx only). In A, skip the first 5 s of the plateau while the queue fills. |
-| **C₀** | measured capacity: the rate where 2xx/s on **C** stops rising and 429s begin. Expect a bit under 125 RPS. |
+| **C₀** | measured capacity: the rate where 2xx/s on **C** stops rising and 429s begin. **Measured: 120 RPS** on the local stack (two knee ramps agree). |
 | recovery tail | `t(last slow probe) − t(load stop)`. A probe is slow if it takes longer than the threshold, or fails (5xx or timeout). |
 | threshold | `1.5 × p99_idle` |
 
@@ -100,6 +100,9 @@ counter, and metrics (`http_requests_total{status}`, duration histogram,
 `in_flight`, pool gauges, `on_time_goodput`, event-loop lag). Write the k6
 script (ramp, plateau, probe, `DEADLINE`). Capture the idle baselines.
 *Done when:* `C₀` is recorded, repeatable, and `dropped_iterations` is 0.
+**Done (2026-12-15):** two C knee ramps agree — 2xx plateau 120–121 RPS,
+429 onset ~117 RPS, admitted p99 ~204 ms, 0 drops, 0 5xx. `C₀ = 120 RPS`
+for the local 8 vCPU stack; final EKS value comes in M3.
 
 **M2 — Compare.** Run A and C at 3 × C₀, both runs each.
 *Done when:* one table (p99, on-time goodput, shed, timeouts, recovery tail)
