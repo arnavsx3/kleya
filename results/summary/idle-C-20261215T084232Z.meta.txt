@@ -1,0 +1,12 @@
+run=idle-C-20261215T084232Z
+kind=idle
+config=C
+deadline=25s
+started_at=20261215T084232Z
+git_commit=588faa68e2cf508de72183eee83e9e394144c7de
+kernel=Linux 7.0.0-44-generic
+cpu_count=8
+mem_total=7.0Gi
+k6=k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
+docker=Docker version 29.10.1, build c48360f
+api_image=sha256:1e62337bacd3d239f142ae4336e2be04e65c29c715e50f2c14d8f84e74dce4bc

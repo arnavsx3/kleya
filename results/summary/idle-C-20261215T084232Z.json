@@ -1,0 +1,25 @@
+{
+  "phase": "idle",
+  "config": "C",
+  "skipSeconds": 0,
+  "requests": 599,
+  "byStatus": {
+    "200": 599
+  },
+  "byClass": {
+    "429": 0,
+    "2xx": 599,
+    "5xx": 0,
+    "timeout": 0,
+    "other": 0
+  },
+  "spanSeconds": 119.59924243164062,
+  "p50Ms": 203.177867,
+  "p95Ms": 204.1017479,
+  "p99Ms": 205.44768028000001,
+  "p999Ms": 208.789683502,
+  "maxMs": 209.025027,
+  "onTimeGoodputRequests": 599,
+  "onTimeGoodputRps": 5.00839292809376,
+  "droppedIterations": 0
+}
