@@ -7,8 +7,9 @@ one thing: it admits only the work it can finish on time and rejects the rest
 with `429 + Retry-After`. Everything here measures what that buys — and what
 it costs.
 
-> **Status:** scaffolded. M1 in progress. No measured numbers yet; every
-> result below is a target until the runs are committed.
+> **Status:** M1 in progress. The service, observability stack, and load
+> harness are built. No measured numbers yet; every result below is a target
+> until the runs are committed.
 
 ## The problem
 
@@ -63,6 +64,43 @@ It instruments the recovery tail: `t(last slow probe) − t(load stop)`, where
 
 A run is valid only if `dropped_iterations == 0`. If k6 cannot keep up with the
 offered rate, the offered rate is a lie.
+
+## Run locally
+
+```bash
+docker compose up -d --build
+curl http://localhost:3000/work
+open http://localhost:3001   # Grafana, anonymous admin
+```
+
+`http://localhost:3000` is the API, Prometheus is on `:9090`, and Postgres is
+published on `:5433`. The API has `/work`, `/healthz`, `/readyz`, and `/metrics`.
+
+Switch configs by recreating only the API container:
+
+```bash
+CONFIG=A docker compose up -d --no-deps --force-recreate api
+CONFIG=C docker compose up -d --no-deps --force-recreate api
+```
+
+The load scripts default to `http://localhost:3000`. For a real run, put k6 on a
+separate machine and set `BASE_URL`:
+
+```bash
+k6 run -e BASE_URL=http://<api-host>:3000 -e CONFIG=C -e DEADLINE=25s load/idle.js
+k6 run -e BASE_URL=http://<api-host>:3000 -e CONFIG=C -e DEADLINE=2s -e RATE=375 load/plateau.js
+```
+
+For local M1 runs, the wrappers capture metadata, raw output, a summary, and an
+API log:
+
+```bash
+scripts/run-idle.sh C
+scripts/run-knee.sh C
+```
+
+Raw k6 JSON is under `results/raw/` and is gitignored. The small summary, CSV,
+and text outputs under `results/summary/` are kept.
 
 ## Stack
 
