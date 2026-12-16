@@ -1,0 +1,34 @@
+{
+  "phase": "load",
+  "config": "A",
+  "skipSeconds": 0,
+  "loadSeconds": 150,
+  "requests": 14671,
+  "byStatus": {
+    "200": 13079,
+    "503": 1592
+  },
+  "byClass": {
+    "429": 0,
+    "2xx": 13079,
+    "5xx": 1592,
+    "timeout": 0,
+    "other": 0
+  },
+  "spanSeconds": 150,
+  "p50Ms": 1691.02239,
+  "p95Ms": 10197.9871864,
+  "p99Ms": 10202.27474474,
+  "p999Ms": 10209.957906874,
+  "maxMs": 10222.898226,
+  "onTimeGoodputRequests": 6756,
+  "onTimeGoodputRps": 45.04,
+  "probe": {
+    "thresholdMs": 310.21229055000003,
+    "probeRequests": 1349,
+    "slowAfterStop": 102,
+    "ignored429": 0,
+    "recoveryTailSeconds": 10.445974365234376
+  },
+  "droppedIterations": 0
+}
