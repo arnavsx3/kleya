@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const HELP = `Usage: node scripts/chart-goodput.mjs <out.svg> <label=csv> [<label=csv> ...] [--c0 <rps>] [--trim-last <n>]
+const HELP = `Usage: node scripts/chart-goodput.mjs <out.svg> <label=csv> [<label=csv> ...] [--c0 <rps>] [--trim-last <n>] [--subtitle <text>]
 
 Plots on-time goodput against offered load from analyze-k6 CSV output.
 The CSV must have the t_seconds,offered_per_s,on_time_goodput_per_s columns.
 --trim-last drops the final N bins of each series (partial bins at ramp end).
+--subtitle sets the setup label under the title.
 
 Example:
   node scripts/chart-goodput.mjs results/summary/goodput-vs-offered.svg \\
@@ -18,18 +19,26 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const options = { out: null, series: [], c0: null, trimLast: 0 };
+  const options = {
+    out: null,
+    series: [],
+    c0: null,
+    trimLast: 0,
+    subtitle:
+      'Local stack, 8 vCPU; k6 open loop; 5 RPS probe excluded; knee ramps 10→200 RPS over 120 s, 20 s hold',
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--help') {
       process.stdout.write(HELP);
       process.exit(0);
     }
-    if (arg === '--c0' || arg === '--trim-last') {
+    if (arg === '--c0' || arg === '--trim-last' || arg === '--subtitle') {
       const value = argv[i + 1];
       if (value === undefined) fail(`${arg} needs a value`);
       if (arg === '--c0') options.c0 = Number(value);
       if (arg === '--trim-last') options.trimLast = Number(value);
+      if (arg === '--subtitle') options.subtitle = value;
       i += 1;
       continue;
     }
@@ -113,7 +122,7 @@ const parts = [];
 parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`);
 parts.push('<rect width="100%" height="100%" fill="#ffffff"/>');
 parts.push(`<text x="${margin.left}" y="32" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#222">Kleya — on-time goodput vs offered load</text>`);
-parts.push(`<text x="${margin.left}" y="54" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#666">Local stack, 8 vCPU; k6 open loop; 5 RPS probe excluded; knee ramps 10→200 RPS over 120 s, 20 s hold</text>`);
+parts.push(`<text x="${margin.left}" y="54" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#666">${escapeXml(options.subtitle)}</text>`);
 
 for (const tick of yTicks) {
   const y = yScale(tick);
