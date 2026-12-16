@@ -103,15 +103,17 @@ separate machine and set `BASE_URL`:
 
 ```bash
 k6 run -e BASE_URL=http://<api-host>:3000 -e CONFIG=C -e DEADLINE=25s load/idle.js
-k6 run -e BASE_URL=http://<api-host>:3000 -e CONFIG=C -e DEADLINE=2s -e RATE=375 load/plateau.js
+k6 run -e BASE_URL=http://<api-host>:3000 -e CONFIG=C -e DEADLINE=2s -e RATE=360 load/plateau.js
 ```
 
-For local M1 runs, the wrappers capture metadata, raw output, a summary, and an
+For local runs, the wrappers capture metadata, raw output, a summary, and an
 API log:
 
 ```bash
 scripts/run-idle.sh C
 scripts/run-knee.sh C
+scripts/run-plateau.sh C 2     # deadline 2 s, 90 s at 3 × C₀
+scripts/run-plateau.sh A 25    # deadline 25 s
 ```
 
 Raw k6 JSON is under `results/raw/` and is gitignored. The small summary, CSV,
