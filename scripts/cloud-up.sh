@@ -33,8 +33,8 @@ if ! stack_exists; then
     --parameters \
       "ParameterKey=ClusterName,ParameterValue=${CLUSTER_NAME}" \
       "ParameterKey=KubernetesVersion,ParameterValue=${KUBERNETES_VERSION:-1.32}" \
-      "ParameterKey=NodeInstanceType,ParameterValue=${NODE_INSTANCE_TYPE:-m7i.large}" \
-      "ParameterKey=LoadInstanceType,ParameterValue=${LOAD_INSTANCE_TYPE:-c7i.xlarge}" \
+      "ParameterKey=NodeInstanceType,ParameterValue=${NODE_INSTANCE_TYPE:-m7i-flex.large}" \
+      "ParameterKey=LoadInstanceType,ParameterValue=${LOAD_INSTANCE_TYPE:-m7i-flex.large}" \
       "ParameterKey=AdminPrincipalArn,ParameterValue=${identity_arn}" \
       "ParameterKey=KeyName,ParameterValue=${KEY_NAME}" \
       "ParameterKey=SshAllowedCidr,ParameterValue=${ssh_cidr}" >/dev/null

@@ -15,12 +15,12 @@ Parameters:
     Description: EKS Kubernetes version.
   NodeInstanceType:
     Type: String
-    Default: m7i.large
+    Default: m7i-flex.large
     Description: Worker node instance type (1 node, 1 API replica).
   LoadInstanceType:
     Type: String
-    Default: c7i.xlarge
-    Description: Separate load machine instance type (k6 runs here; 4 vCPU / 8 GiB for Config A's VU count).
+    Default: m7i-flex.large
+    Description: Separate load machine instance type (k6 runs here; 8 GiB for Config A's VU count).
   AdminPrincipalArn:
     Type: String
     Description: IAM principal ARN granted EKS cluster admin access.
