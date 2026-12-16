@@ -307,7 +307,11 @@ const probes =
 let droppedIterations = null;
 if (options.summary) {
   const exported = JSON.parse(await readFile(options.summary, 'utf8'));
-  droppedIterations = exported.metrics?.dropped_iterations?.values?.count ?? 0;
+  // k6 --summary-export puts the count directly on the metric object; older
+  // tooling used a values wrapper. Read both, never default to 0.
+  const dropped = exported.metrics?.dropped_iterations;
+  const count = dropped?.count ?? dropped?.values?.count;
+  droppedIterations = count === undefined ? null : Number(count);
 }
 
 const statusText = Object.entries(summary.byStatus)
@@ -335,6 +339,8 @@ if (probes !== null) {
 }
 if (droppedIterations !== null) {
   process.stdout.write(`dropped_iterations: ${droppedIterations}${droppedIterations === 0 ? ' (valid)' : ' (INVALID RUN)'}\n`);
+} else if (options.summary) {
+  process.stdout.write('dropped_iterations: unknown (not in summary)\n');
 }
 
 process.stdout.write(`\n${options.binSeconds}s bins\n`);
@@ -397,6 +403,6 @@ if (options.json) {
   );
 }
 
-if (droppedIterations !== null && droppedIterations !== 0) {
+if (options.summary && droppedIterations !== 0) {
   process.exitCode = 2;
 }

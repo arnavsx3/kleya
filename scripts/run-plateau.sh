@@ -50,6 +50,8 @@ sleep 2
   echo "deadline=$deadline"
   echo "rate=$rate"
   echo "load_seconds=90"
+  echo "pre_vus=${PRE_VUS:-default}"
+  echo "max_vus=${MAX_VUS:-default}"
   echo "idle_p99_ms=$idle_p99"
   echo "probe_threshold_ms=$(node -e "process.stdout.write(String($idle_p99 * 1.5))")"
   echo "skip_seconds=$skip"
@@ -64,12 +66,20 @@ sleep 2
 } >"results/summary/${run}.meta.txt"
 
 set +e
+extra_env=()
+if [ -n "${PRE_VUS:-}" ]; then
+  extra_env+=(-e "PRE_VUS=$PRE_VUS")
+fi
+if [ -n "${MAX_VUS:-}" ]; then
+  extra_env+=(-e "MAX_VUS=$MAX_VUS")
+fi
 k6 run \
   --out "json=results/raw/${run}.json" \
   --summary-export "results/raw/${run}.summary.json" \
   -e CONFIG="$config" \
   -e DEADLINE="$deadline" \
   -e RATE="$rate" \
+  "${extra_env[@]}" \
   load/plateau.js
 k6_status=$?
 set -e
