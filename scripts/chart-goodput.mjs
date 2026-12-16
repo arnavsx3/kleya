@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const HELP = `Usage: node scripts/chart-goodput.mjs <out.svg> <label=csv> [<label=csv> ...] [--c0 <rps>]
+const HELP = `Usage: node scripts/chart-goodput.mjs <out.svg> <label=csv> [<label=csv> ...] [--c0 <rps>] [--trim-last <n>]
 
 Plots on-time goodput against offered load from analyze-k6 CSV output.
 The CSV must have the t_seconds,offered_per_s,on_time_goodput_per_s columns.
+--trim-last drops the final N bins of each series (partial bins at ramp end).
 
 Example:
   node scripts/chart-goodput.mjs results/summary/goodput-vs-offered.svg \\
-    C=results/summary/knee-C-....csv A=results/summary/knee-A-....csv --c0 120
+    C=results/summary/knee-C-....csv A=results/summary/knee-A-....csv --c0 120 --trim-last 1
 `;
 
 function fail(message) {
@@ -17,17 +18,18 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const options = { out: null, series: [], c0: null };
+  const options = { out: null, series: [], c0: null, trimLast: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--help') {
       process.stdout.write(HELP);
       process.exit(0);
     }
-    if (arg === '--c0') {
+    if (arg === '--c0' || arg === '--trim-last') {
       const value = argv[i + 1];
-      if (value === undefined) fail('--c0 needs a value');
-      options.c0 = Number(value);
+      if (value === undefined) fail(`${arg} needs a value`);
+      if (arg === '--c0') options.c0 = Number(value);
+      if (arg === '--trim-last') options.trimLast = Number(value);
       i += 1;
       continue;
     }
@@ -43,6 +45,7 @@ function parseArgs(argv) {
   if (options.out === null) fail('missing output SVG path\n\n' + HELP);
   if (options.series.length === 0) fail('missing series\n\n' + HELP);
   if (options.c0 !== null && !Number.isFinite(options.c0)) fail('--c0 must be a number');
+  if (!Number.isInteger(options.trimLast) || options.trimLast < 0) fail('--trim-last must be an integer >= 0');
   return options;
 }
 
@@ -78,10 +81,13 @@ function escapeXml(text) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const series = options.series.map(({ label, file }) => ({
-  label,
-  points: parseCsv(file),
-}));
+const series = options.series.map(({ label, file }) => {
+  const points = parseCsv(file);
+  return {
+    label,
+    points: options.trimLast > 0 ? points.slice(0, Math.max(0, points.length - options.trimLast)) : points,
+  };
+});
 for (const item of series) {
   if (item.points.length === 0) fail(`${item.label}: no usable rows`);
 }
