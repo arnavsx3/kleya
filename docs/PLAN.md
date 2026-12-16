@@ -84,14 +84,20 @@ measured per config.
 - **Validity check:** `dropped_iterations == 0`. If it isn't, use 2× instead
   of 3× or a bigger load machine.
 
-## 8. Expected results (sanity check only — not claims)
+## 8. Results (local, 8 vCPU — not resume numbers)
 
-Derived with Little's law (`in-flight = RPS × L`). Replace with measurements.
+Measured 2026-12-16. 90 s plateau at 3 × C₀ = 360 RPS offered, 5 RPS probe,
+all four runs valid (`dropped_iterations == 0`).
 
 | | on-time goodput | shed | p99 (admitted) | recovery tail |
 |---|---|---|---|---|
-| **A** at 3×C₀ | about 0 | none (5xx instead) | about 10.2 s (capped by the pool timeout) | about 10 s |
-| **C** at 3×C₀ | about C₀ | about 67% (`1 − 1/3`) | about 200 ms | about 0 s |
+| **A** at 3×C₀ | 3.8 req/s | 0% | 10.21 s (pool-timeout-capped) | 10.5 s |
+| **C** at 3×C₀ | 122.0 req/s | 66.1% | 205.7 ms | 0.0 s |
+
+Timeouts: A has 98.9% client timeouts at the 2 s deadline (25 s-deadline run:
+61.9% 503 pool timeouts); C has zero. Chart:
+`results/summary/goodput-vs-offered.svg` (C and A knee ramps). Full table and
+runs in the README.
 
 ## 9. Milestones
 
@@ -107,6 +113,10 @@ for the local 8 vCPU stack; final EKS value comes in M3.
 **M2 — Compare.** Run A and C at 3 × C₀, both runs each.
 *Done when:* one table (p99, on-time goodput, shed, timeouts, recovery tail)
 and one chart (on-time goodput vs offered load, two lines).
+**Done (2026-12-16):** four valid plateau runs at 360 RPS (A/C × 2 s/25 s,
+`dropped_iterations == 0`); table in the README; chart
+`results/summary/goodput-vs-offered.svg` from the C and A knee ramps. Local
+numbers only.
 
 **M3 — Cloud.** One CloudFormation template, final EKS run, cost per 1M
 successful requests, write-up. With R replicas, limits stay per pod and C₀ is

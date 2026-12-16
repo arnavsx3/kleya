@@ -7,9 +7,11 @@ one thing: it admits only the work it can finish on time and rejects the rest
 with `429 + Retry-After`. Everything here measures what that buys — and what
 it costs.
 
-> **Status:** M1 complete. Local `C₀ = 120 RPS`, confirmed by two knee ramps.
-> M2 — the A vs C comparison at 3 × `C₀` — is next. Local numbers are not
-> resume numbers; those come from the final EKS run.
+> **Status:** M1 and M2 complete on the local stack. `C₀ = 120 RPS`; at 3 × `C₀`
+> admission control holds p99 at ~206 ms and goodput at ~122 RPS while shedding
+> 66% with 429s, where no protection collapses to a 10.2 s p99 and a 10.5 s
+> recovery tail. **M3 — the EKS run — is next.** Local numbers are not resume
+> numbers; those come from the final cloud run.
 
 ## The problem
 
@@ -67,8 +69,8 @@ offered rate, the offered rate is a lie.
 
 ## Results so far
 
-Local stack: 8 vCPU, 7.0 GiB RAM, k6 co-located with the API. These runs fix
-`C₀`; they are not resume numbers.
+Local stack: 8 vCPU, 7.0 GiB RAM, k6 co-located with the API. These runs are
+local measurements, not resume numbers.
 
 | Run | Config | Load | Result |
 |---|---|---|---|
@@ -76,9 +78,34 @@ Local stack: 8 vCPU, 7.0 GiB RAM, k6 co-located with the API. These runs fix
 | `idle-A-20261215T084508Z` | A | 5 RPS, 120 s | p99 206.5 ms |
 | `knee-C-20261215T084724Z` | C | 10→200 RPS over 120 s, 20 s hold | 2xx plateau 120–121 RPS, 429s from ~117 RPS, p99 204.1 ms, 0 drops, 0 5xx |
 | `knee-C-20261215T101426Z` | C | 10→200 RPS over 120 s, 20 s hold | 2xx plateau 120–121 RPS, 429s from ~117 RPS, p99 204.2 ms, 0 drops, 0 5xx |
+| `knee-A-20261216T170206Z` | A | 10→200 RPS over 120 s, 20 s hold | on-time goodput collapses past the knee, p99 10.2 s, recovery tail 10.4 s, 0 drops |
 
-The two knee ramps agree, so `C₀ = 120 RPS` for this stack. Full summaries are
+The two C knee ramps agree, so `C₀ = 120 RPS` for this stack. Full summaries are
 under `results/summary/`.
+
+### M2 — A vs C at 3 × C₀
+
+90 s plateau at 360 RPS offered (3 × 120), 5 RPS probe, four runs per the plan
+(A and C × 2 s and 25 s deadline). All four runs are valid
+(`dropped_iterations == 0`). Goodput, shed, and client timeouts come from the
+2 s-deadline run; admitted p99 and recovery tail come from the 25 s-deadline
+run.
+
+| Config | On-time goodput | Shed | Timeouts | p99 admitted | Recovery tail |
+|---|---:|---:|---:|---:|---:|
+| **A** — no protection | 3.8 req/s | 0% | 98.9% client timeouts (2 s); 61.9% 503 pool timeouts (25 s) | 10.21 s (pool-timeout-capped) | 10.5 s |
+| **C** — admission control | 122.0 req/s | 66.1% | 0 | 205.7 ms | 0.0 s |
+
+`p99` counts admitted 2xx load requests only, excluding the probe; A's p99
+skips the first 5 s while the queue fills. On-time goodput is 2xx finished
+within 2 s. C's admitted 2xx rate is ~122 RPS, matching `C₀`.
+
+![On-time goodput vs offered load](results/summary/goodput-vs-offered.svg)
+
+Knee ramps (C and A) showing on-time goodput against offered load. Config A
+tracks offered load until the knee, then falls to zero; C flattens at ~120 RPS.
+The M2 plateau is at 360 RPS, past the right edge of this chart; see the table
+for that operating point.
 
 ## Run locally
 
