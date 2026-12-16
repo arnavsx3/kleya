@@ -1,0 +1,17 @@
+run=plateau-C-2s-20261216T163112Z
+kind=plateau
+config=C
+deadline=2s
+rate=360
+load_seconds=90
+idle_p99_ms=205.44768028000001
+probe_threshold_ms=308.17152042000004
+skip_seconds=0
+started_at=20261216T163112Z
+git_commit=5ba548131899f346809915a06bcd4d3362c984c7
+kernel=Linux 7.0.0-44-generic
+cpu_count=8
+mem_total=7.0Gi
+k6=k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
+docker=Docker version 29.10.1, build c48360f
+api_image=sha256:0f8d2bcb0c84af877237213835d7a6dca206909449b55db70bdbd2b621df3407
