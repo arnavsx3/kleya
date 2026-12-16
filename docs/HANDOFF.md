@@ -68,7 +68,7 @@ A request that closes before finishing is counted as `499` in service metrics.
 - Prometheus on `localhost:9090`, 1 s scrape interval
 - Grafana on `localhost:3001`, anonymous admin, Prometheus datasource and Kleya dashboard provisioned
 
-The Grafana dashboard is provisioned but has **not been visually checked** in a browser yet.
+The Grafana dashboard is provisioned and was visually checked in a browser on 2026-12-16 (all six panels render populated data: requests/s by status, on-time goodput, in-flight, Postgres pool, p99, event-loop lag).
 
 ### Load harness
 
@@ -183,7 +183,7 @@ Next — M3 (cloud), per `PLAN.md`:
   - plateaus at 3 × cloud `C₀` for A and C × both deadlines
 - With R replicas, limits stay per pod and `C₀` is per pod, so recompute 3×. Every resume number names its setup (instance type, count, replicas) and is measured on the final setup.
 - Cost per 1M successful requests, then write-up and fill the resume bullets in `PLAN.md` §10 (keep “for admitted requests”; label A’s p99 pool-timeout-capped).
-- Grafana dashboard is provisioned but has **not been visually checked** in a browser yet; check it during the cloud or a live local run.
+- Grafana dashboard was visually checked locally on 2026-12-16; confirm it on EKS during the cloud run.
 
 ---
 
