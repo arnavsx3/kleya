@@ -185,12 +185,12 @@ set -e
 echo "k6 exit: ${k6_status}"
 tail -5 "/tmp/opencode/${run}.log" || true
 
-ssh_load "cat results/raw/${run}.summary.json" >"results/raw/${run}.summary.json"
-ssh_load "gzip -c results/raw/${run}.json" >"results/raw/${run}.json.gz"
+ssh_load "cd /home/ec2-user/kleya && cat results/raw/${run}.summary.json" >"results/raw/${run}.summary.json"
+ssh_load "cd /home/ec2-user/kleya && gzip -c results/raw/${run}.json" >"results/raw/${run}.json.gz"
 gzip -t "results/raw/${run}.json.gz"
 gzip -dc "results/raw/${run}.json.gz" >"results/raw/${run}.json"
 rm -f "results/raw/${run}.json.gz"
-ssh_load "rm -f results/raw/${run}.json results/raw/${run}.summary.json"
+ssh_load "cd /home/ec2-user/kleya && rm -f results/raw/${run}.json results/raw/${run}.summary.json"
 
 args=(
   "results/raw/${run}.json"
