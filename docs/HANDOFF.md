@@ -4,7 +4,7 @@
 **Repo:** <https://github.com/arnavsx3/kleya>  
 **Local:** `~/Projects/kleya`  
 **Branch:** `main`, clean and pushed  
-**Current state:** M1 and M2 are done on the local stack. `C₀ = 120 RPS`; at 3 × C₀ (360 RPS) Config C holds p99 at ~206 ms and goodput at ~122 RPS while shedding 66%, where Config A collapses to a 10.2 s p99 and a 10.5 s recovery tail. Next is M3 — the EKS/CloudFormation run. Docker Compose is up; the API is running Config A.
+**Current state:** M1 and M2 are closed on the local stack (`C₀ = 120 RPS`). **M3 is in progress on EKS** — the `kleya` CloudFormation stack is **up and running in `us-east-1`**; cloud idle baselines and the cloud Config C knee ramp are measured and committed. Cloud `C₀ = 120 RPS`, so **3 × C₀ = 360 RPS**. Next: the four cloud plateaus at 360 RPS (A and C × 2 s/25 s), optional cloud A knee for the cloud chart, cloud Grafana check, cost per 1M successful requests, README/PLAN/write-up, then tear the stack down with `scripts/cloud-down.sh`. The local Docker Compose stack is also still up (API Config A).
 
 Read [`PLAN.md`](PLAN.md) first — it is the source of truth for scope and measurement. This file is the current state and the next session's checklist.
 
@@ -158,6 +158,18 @@ M2 caveats and operational notes:
 - k6 `gracefulStop: '0s'` interrupts load iterations still in flight at the 90 s cutoff, so they emit no duration point and are excluded: ~25 for C/2 s, ~720 for A/2 s, ~3,600 for A/25 s. Steady-state A bins show ~122 2xx/s + ~238 503/s at 360 RPS offered. p99 and goodput match the expected steady state.
 - The analyzer's `dropped_iterations` bug (always read 0) was fixed; all M1 summaries were re-checked and really are 0.
 
+### M3 — cloud / EKS (in progress)
+
+Setup (all cloud summaries carry it in `.meta.txt`): single CloudFormation stack `kleya` in `us-east-1`, EKS **1.32**, **1 × `m7i-flex.large`** worker node (2 vCPU / 8 GiB, 20 GiB gp3), **1 API replica** + in-cluster Postgres 17 (emptyDir), dedicated VPC, classic ELB, and a **separate `m7i-flex.large` load host** running k6 v2.4.0. API image built from `Dockerfile`, pushed to ECR `kleya-api` (digest `sha256:d1280819…`).
+
+| Run | Config | Setup | Result |
+|---|---|---|---|
+| `cloud-idle-C-20261216T175111Z` | C | EKS stack, 120 s, 5 RPS | p99 **211.4 ms** (threshold 317.1 ms), 599 200s, drops 0 |
+| `cloud-idle-A-20261216T175548Z` | A | EKS stack, 120 s, 5 RPS | p99 **206.8 ms** (threshold 310.2 ms), 599 200s, drops 0 |
+| `cloud-knee-C-20261216T180008Z` | C | EKS stack, 10→200 RPS over 120 s, 20 s hold, 5 RPS probe | 2xx plateaus **120–121 RPS**; 429s begin around **117 RPS**; admitted p99 **205.0 ms**; 200=13,051, 429=3,623; 0 5xx/timeouts; recovery tail **0.0 s**; drops 0 |
+
+**Cloud `C₀ = 120 RPS`** (same as local — expected from 25 connections × 200 ms service time). **3 × cloud `C₀` = 360 RPS** for the M3 plateaus.
+
 Important: in the knee k6 summary, `http_req_failed` includes 429s. That is not an error rate for this experiment. Use the analyzer's status breakdown.
 
 ---
@@ -170,20 +182,46 @@ Done 2026-12-15. Two C knee ramps agree (see §3), both with 0 drops and 0 5xx. 
 
 ---
 
-## 5. M2 — closed; next: M3
+## 5. M2 — closed; M3 in progress (cloud / EKS)
 
 M2 done 2026-12-16: four valid plateaus at 3 × C₀ = 360 RPS (A/C × 2 s/25 s), results table in the README, chart at `results/summary/goodput-vs-offered.svg` from the C and A knee ramps. Analyzer now does recovery tails, the slow-probe threshold, the post-stop 429 ignore, and the fixed 90 s window. Local numbers only — do not put them on the resume.
 
-Next — M3 (cloud), per `PLAN.md`:
+### 5.1 M3 — done so far (committed and pushed)
 
-- One **CloudFormation** template to EKS (CloudFormation, not Terraform; no Kind). Tear it down after the final run.
-- The final run must use a **separate load machine**. Re-measure on the cloud setup:
-  - idle baselines on the cloud setup → probe thresholds
-  - knee ramp on config C → cloud `C₀` (don’t assume 120)
-  - plateaus at 3 × cloud `C₀` for A and C × both deadlines
-- With R replicas, limits stay per pod and `C₀` is per pod, so recompute 3×. Every resume number names its setup (instance type, count, replicas) and is measured on the final setup.
-- Cost per 1M successful requests, then write-up and fill the resume bullets in `PLAN.md` §10 (keep “for admitted requests”; label A’s p99 pool-timeout-capped).
-- Grafana dashboard was visually checked locally on 2026-12-16; confirm it on EKS during the cloud run.
+- **CloudFormation stack + manifests + scripts** (commits `aac456f` … `08014b0`, `3f5b349`):
+  - `infra/kleya-eks.yaml` — stack `kleya` in `us-east-1`. Dedicated VPC `10.42.0.0/16`, 2 public subnets (cluster + `kubernetes.io/role/elb=1` tags), EKS **1.32** cluster `kleya`, `AccessConfig`: `AuthenticationMode: API_AND_CONFIG_MAP`, `BootstrapClusterCreatorAdminPermissions: false`, explicit `AWS::EKS::AccessEntry` for caller ARN with `AmazonEKSClusterAdminPolicy`; addons `vpc-cni` / `kube-proxy` / `coredns` (all `DependsOn: Cluster`); 1 managed node group `m7i-flex.large` (min/desired/max 1, `DiskSize: 20`, AL2023); ECR repo `kleya-api` (`EmptyOnDelete: true`); separate load EC2 `m7i-flex.large` (`Name: kleya-load`, SSH SG open to caller IP only, user-data installs rsync/gzip/tar); AMI via SSM `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64`.
+  - `infra/k8s/kleya.yaml` — namespace `kleya`, Postgres `postgres:17-alpine` (emptyDir), API Deployment (1 replica, image placeholder replaced by `cloud-up.sh`), `Service api` type `LoadBalancer` (in-tree classic ELB — **not** in CloudFormation).
+  - `infra/k8s/observability.yaml` — Prometheus + Grafana; configmaps `grafana-datasources`, `grafana-dashboard-provider`, `grafana-dashboards` are created by `cloud-up.sh` from `infra/grafana/*`.
+  - `scripts/lib-cloud.sh`, `scripts/cloud-up.sh`, `scripts/cloud-down.sh`, `scripts/run-cloud.sh`.
+- **AWS account gotcha:** account `161012475209` is on the **AWS Free plan** (~$184 credits; expires 2027-01-27). Only **Free-Tier-eligible** instance types can be launched — use **`m7i-flex.large`** (2 vCPU / 8 GiB, $0.09576/hr in `us-east-1`). `m7i.large` / `c7i.xlarge` fail with `InvalidRequest: not eligible for Free Tier`. The first stack creation also failed because the EKS addons raced the cluster (fixed with `DependsOn: Cluster`). A rolled-back stack cannot be reused — `delete-stack`, then `cloud-up.sh` again.
+- **SSH key:** EC2 key pair `kleya-load` is created/imported **outside** CloudFormation; private key at `~/.ssh/kleya-load`.
+- **Live cloud resources (stack `kleya` `CREATE_COMPLETE` since 2026-12-16 17:31 UTC):** cluster `kleya`; node `ip-10-42-0-78`; load host `i-09507a2d2ce210697` / `13.218.187.248` (`m7i-flex.large`, `us-east-1a`, Name `kleya-load`); ECR `161012475209.dkr.ecr.us-east-1.amazonaws.com/kleya-api`; kubeconfig `results/raw/kubeconfig-cloud`; ELB hostname in `results/raw/cloud-state.txt` and cloud `.meta.txt` (or `source scripts/lib-cloud.sh; api_hostname`). Helper: `source scripts/lib-cloud.sh` gives `ssh_load`, `scp_load`, `stack_output`, `load_ip`, `api_hostname`.
+- **Cloud runs done (valid, 0 drops):** cloud idle C & A, cloud knee C (see §3). `cloud-knee-C-20261216T180008Z` was uncommitted at commit `a9b94b6`; it is now committed with this handoff update.
+- **`scripts/run-cloud.sh <idle|knee|plateau> <A|C> [2|25]`** switches the API config (`kubectl -n kleya set env deployment/api CONFIG=<X>` + rollout restart), runs k6 on the load host (`--quiet --out json=… --summary-export …`), gzips and streams raw output back, analyzes locally with `analyze-k6.mjs`, saves `results/summary/cloud-*.{json,csv,txt,meta.txt}` and `.api.log` (logs gitignored), and removes raw files on the load host.
+  - `scripts/run-cloud.sh idle <A|C>` — 120 s at 5 RPS.
+  - `scripts/run-cloud.sh knee <A|C>` — 150 s load (ramp 10→200 RPS / 120 s + 20 s hold) + probe; default `PRE_VUS=3000` for A.
+  - `RATE=360 scripts/run-cloud.sh plateau <A|C> <2|25>` — `RATE` is required; 90 s load. A auto-picks `PRE_VUS = rate×2 + 300` (1020 at 360) for 2 s and `rate×10 + 300` (3900 at 360) for 25 s, and auto-sets `--skip 5` (p99 only). Override with `PRE_VUS` / `MAX_VUS` if needed. **Any run with `dropped_iterations > 0` is invalid (analyzer exits 2) — raise `PRE_VUS` and rerun; never fudge the rate.**
+
+### 5.2 M3 — remaining checklist
+
+1. **Cloud Config A knee ramp** (for the cloud goodput chart): `scripts/run-cloud.sh knee A` (~5.5 min). Uses `results/summary/cloud-idle-A-*.json` for the probe threshold. Default PRE_VUS 3000.
+2. **Four cloud plateaus at 360 RPS**, 90 s each (~3–5 min per run including fetch/analyze):
+   - `RATE=360 scripts/run-cloud.sh plateau A 2`
+   - `RATE=360 scripts/run-cloud.sh plateau A 25`
+   - `RATE=360 scripts/run-cloud.sh plateau C 2`
+   - `RATE=360 scripts/run-cloud.sh plateau C 25`
+   All must be valid (`dropped_iterations == 0`). Raw files left on the load host (if a run is interrupted) are at `/home/ec2-user/kleya/results/raw/`.
+3. **Cloud chart** (optional but planned): `node scripts/chart-goodput.mjs results/summary/goodput-vs-offered-cloud.svg C=… A=… --c0 120 --trim-last 1 --subtitle "EKS 1.32, 1×m7i-flex.large node (1 API replica); separate m7i-flex.large load host; k6 open loop; 5 RPS probe excluded"`. Keep the local chart as `results/summary/goodput-vs-offered.svg`.
+4. **Cloud Grafana check:** `source scripts/lib-cloud.sh; kubectl -n kleya port-forward svc/grafana 3001:3000`, screenshot in headless Chrome, verify all six panels render populated data (matches the local dashboard check on 2026-12-16).
+5. **Cost per 1M successful requests** at 3×C₀ (use the cloud C/2 s plateau goodput; 360 RPS offered = 3× cloud `C₀`):
+   - Verified `us-east-1` Price List API values (queried 2026-12-16): EKS cluster **$0.10/hr**; EC2 **m7i-flex.large on-demand Linux $0.09576/hr**; EBS **gp3 $0.08/GB-month**; **Classic ELB $0.025/hr + $0.008/GB processed**.
+   - `aws pricing get-products` requires the JSON filters form: `--filters '[{"Type":"TERM_MATCH","Field":"instanceType","Value":"m7i-flex.large"},…]'` (the `Name=/Values=` CSV form is rejected). Parse with `jq -r '.PriceList[] | fromjson | …'`.
+   - Stack resources to cost: EKS control plane $0.10/hr + 1 × m7i-flex.large node $0.09576/hr + node EBS 20 GiB gp3 (20 × 0.08 / 730 hr) + classic ELB $0.025/hr + ELB processed bytes (use ELB CloudWatch `ProcessedBytes` for the plateau window, or state the assumption) + load host m7i-flex.large $0.09576/hr + its root EBS. Earlier plan: cost service infra and note the load machine separately — state explicitly which is included.
+   - Formula: hourly service cost ÷ (on-time goodput at 3×C₀ × 3600) × 1,000,000 = **cost per 1M successful (on-time ≤2 s 2xx) requests**. Record inputs and result in README + PLAN.
+   - The account is a Free-plan account with credits, but report list-price cost (the Price List API numbers above); note credits separately if useful.
+6. **Write-up:** update `README.md` (results + cost), `docs/PLAN.md` §8/§9/§10 (mark M3 done; fill resume bullets — keep “for admitted requests”; label A's p99 pool-timeout-capped; every number names setup: 1 × `m7i-flex.large` node, 1 API replica, separate `m7i-flex.large` load host; no local numbers on the resume), and this HANDOFF.
+7. Commit and push after results, chart, and write-up.
+8. **Teardown** after final measurements: `scripts/cloud-down.sh` — deletes `svc/api` and waits for/deletes the classic ELB tagged for cluster `kleya` (it lives outside CloudFormation), `delete-stack kleya` + wait, then deletes the `kleya-load` key pair, local key files, `results/raw/kubeconfig-cloud`, and `results/raw/cloud-state.txt`. ECR (with images) is removed by CloudFormation via `EmptyOnDelete: true`. Then verify nothing remains: `aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE`, `aws eks list-clusters`, `aws ec2 describe-instances --filters Name=instance-state-name,Values=running`, `aws elb describe-load-balancers`, `aws ecr describe-repositories`, `aws ec2 describe-key-pairs --key-names kleya-load`. If stack deletion fails on a VPC dependency, it is almost always the classic ELB — delete it and retry.
 
 ---
 
@@ -202,14 +240,15 @@ Other rules:
 
 ## 7. Current environment / temp files
 
-- Raw k6 data: `~/Projects/kleya/results/raw/` — ~650 MB, gitignored.
-- Committed summaries: `~/Projects/kleya/results/summary/`.
+- Raw k6 data: `~/Projects/kleya/results/raw/` — gitignored.
+- Committed summaries: `~/Projects/kleya/results/summary/` (local M1/M2 `*.csv/json/txt/meta.txt`; cloud M3 `cloud-*.csv/json/txt/meta.txt`).
 - Per-run API logs: `results/summary/*.api.log` — gitignored by `*.log`.
+- Cloud state: `results/raw/cloud-state.txt`, `results/raw/kubeconfig-cloud`, `~/.ssh/kleya-load(.pub)`; remote load host `/home/ec2-user/kleya/` has `k6` + `load/`. `/tmp/opencode/cloud-*.log` are harness-managed shell logs.
 - Smoke leftovers: `/tmp/kleya-*` — disposable.
 - OpenCode shell logs and `/tmp/opencode/` test renders — managed by the harness.
 - Docker volumes: `kleya_pgdata`, `kleya_promdata`, `kleya_grafanadata`.
 
-Current Docker stack is up. The API is Config A. If switching configs:
+Current Docker stack is up (API Config A); the EKS stack `kleya` is up in `us-east-1` (see §5). To switch local configs:
 
 ```bash
 CONFIG=A docker compose up -d --no-deps --force-recreate api
