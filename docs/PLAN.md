@@ -64,7 +64,7 @@ false 429 from the 2 ms backstop.
 | **on-time goodput** | 2xx finished within **2 s**, per second |
 | shed | 429 ÷ offered |
 | p99 | k6 `http_req_duration{expected_response:true}` (2xx only). In A, skip the first 5 s of the plateau while the queue fills. |
-| **C₀** | measured capacity: the rate where 2xx/s on **C** stops rising and 429s begin. **Measured: 120 RPS** on the local stack (two knee ramps agree). |
+| **C₀** | measured capacity: the rate where 2xx/s on **C** stops rising and 429s begin. **Measured: 120 RPS** on the local stack (two knee ramps agree) and **120 RPS on EKS** (one cloud knee ramp). |
 | recovery tail | `t(last slow probe) − t(load stop)`. A probe is slow if it takes longer than the threshold, or fails (5xx or timeout). |
 | threshold | `1.5 × p99_idle` |
 
@@ -84,7 +84,41 @@ measured per config.
 - **Validity check:** `dropped_iterations == 0`. If it isn't, use 2× instead
   of 3× or a bigger load machine.
 
-## 8. Results (local, 8 vCPU — not resume numbers)
+## 8. Results
+
+### Final — EKS (`us-east-1`) — resume numbers
+
+Setup: CloudFormation stack `kleya`, EKS 1.32, **1 × `m7i-flex.large`** worker
+node (2 vCPU / 8 GiB, 20 GiB gp3), **1 API replica** + in-cluster Postgres 17,
+Prometheus, Grafana; classic ELB; **separate `m7i-flex.large` load host**
+(k6 v2.4.0). All four plateau runs valid (`dropped_iterations == 0`); cloud
+`C₀ = 120 RPS` from the C knee ramp (2xx plateau 120–121 RPS, 429 onset
+~117 RPS, admitted p99 205.0 ms, recovery tail 0.0 s).
+
+Cloud idle p99: C 211.4 ms, A 206.8 ms (probe thresholds 317.1 / 310.2 ms).
+Cloud A knee: admitted p99 10.20 s (pool-timeout-capped), recovery tail 10.4 s.
+
+90 s plateau at 3 × C₀ = 360 RPS offered, 5 RPS probe:
+
+| | on-time goodput | shed | p99 (admitted) | recovery tail |
+|---|---|---|---|---|
+| **A** at 3×C₀ | 3.8 req/s | 0% | 10.20 s (pool-timeout-capped) | 10.5 s |
+| **C** at 3×C₀ | 122.2 req/s | 66.0% | 210.5 ms | 0.0 s |
+
+Timeouts: A has 98.9% client timeouts at the 2 s deadline and 61.8% 503 pool
+timeouts at the 25 s deadline; C has zero. Chart:
+`results/summary/goodput-vs-offered-cloud.svg` (cloud C and A knee ramps).
+
+**Cost per 1M successful requests at 3×C₀ (list price, service infra only):**
+$0.225/hr ÷ (122.17 req/s × 3600) × 1,000,000 = **$0.51 per 1M on-time 2xx
+requests**. Inputs: EKS $0.10/hr + 1 × `m7i-flex.large` $0.09576/hr + 20 GiB
+gp3 $0.00219/hr + classic ELB $0.025/hr + ELB `EstimatedProcessedBytes`
+(15.24 MB over 210 s → 0.26 GB/hr) $0.00209/hr. Including the separate
+`m7i-flex.large` load host (+$0.09576/hr + 8 GiB gp3 $0.00088/hr):
+**$0.73 per 1M**. List prices; account credits not applied; public IPv4
+charges excluded.
+
+### Local stack (8 vCPU — not resume numbers)
 
 Measured 2026-12-16. 90 s plateau at 3 × C₀ = 360 RPS offered, 5 RPS probe,
 all four runs valid (`dropped_iterations == 0`).
@@ -122,21 +156,30 @@ numbers only.
 successful requests, write-up. With R replicas, limits stay per pod and C₀ is
 per pod, so recompute 3×.
 *Done when:* every bullet is filled from EKS numbers.
+**Done (2026-12-17; runs 2026-12-16 UTC):** stack `kleya` in `us-east-1`
+(1 × `m7i-flex.large` node, 1 API replica, separate `m7i-flex.large` load
+host); cloud `C₀ = 120 RPS`; four valid 360 RPS plateaus (C: p99 210.5 ms,
+goodput 122.2 req/s, 66.0% shed, recovery tail 0.0 s; A: goodput 3.8 req/s,
+p99 10.20 s pool-timeout-capped, recovery tail 10.5 s); cloud chart
+`results/summary/goodput-vs-offered-cloud.svg`; Grafana checked on EKS; cost
+**$0.51 per 1M successful requests** ($0.73 including load host); stack torn
+down. Write-up in README.
 
-## 10. Resume bullets (placeholders only)
+## 10. Resume bullets (EKS, final)
 
 **Resume A**
 
-1. Held p99 at `[X]ms` for admitted requests at 3× measured capacity (vs
-   `[Z]s` without admission control, pool-timeout-capped) on
-   `[N] × [instance type]`, shedding `[Y]%` with 429 + `Retry-After`.
-2. Raised on-time goodput (2xx within 2 s) from `[A]` to `[G]` RPS at 3×
-   capacity.
-3. Removed a `[C]s` recovery tail after load stopped.
+1. Held p99 at **211 ms** for admitted requests at 3× measured capacity
+   (vs **10.2 s** without admission control, pool-timeout-capped) on
+   **1 × `m7i-flex.large`** (EKS, 1 API replica; separate load host), shedding
+   **66%** with `429 + Retry-After`.
+2. Raised on-time goodput (2xx within 2 s) from **3.8** to **122** RPS at 3×
+   capacity on the same **1 × `m7i-flex.large`** EKS setup (1 API replica).
+3. Removed a **10.5 s** recovery tail after load stopped (to **0 s**).
 
 **Resume B:** reuse bullets 1 and 2.
 
-Note on `[Z]`: A's p99 is pinned by `connectionTimeoutMillis: 10000`, and
+Note on A's p99: it is pinned by `connectionTimeoutMillis: 10000`, and
 timed-out requests become 5xx, so they're excluded from
 `expected_response:true`. Always label it pool-timeout-capped.
 
