@@ -186,18 +186,21 @@ Resources:
 
   VpcCniAddon:
     Type: AWS::EKS::Addon
+    DependsOn: Cluster
     Properties:
       ClusterName: !Ref ClusterName
       AddonName: vpc-cni
 
   KubeProxyAddon:
     Type: AWS::EKS::Addon
+    DependsOn: Cluster
     Properties:
       ClusterName: !Ref ClusterName
       AddonName: kube-proxy
 
   CoreDnsAddon:
     Type: AWS::EKS::Addon
+    DependsOn: Cluster
     Properties:
       ClusterName: !Ref ClusterName
       AddonName: coredns
