@@ -2,6 +2,8 @@ import { loadRequest, probeRequest, summaryTrendStats } from './lib.js';
 
 const LOAD_SECONDS = 150;
 const PROBE_SECONDS = LOAD_SECONDS + 120;
+const preAllocatedVUs = Number(__ENV.PRE_VUS || 100);
+const maxVUs = Number(__ENV.MAX_VUS || 3000);
 
 export const options = {
   discardResponseBodies: true,
@@ -11,8 +13,8 @@ export const options = {
       executor: 'ramping-arrival-rate',
       startRate: 10,
       timeUnit: '1s',
-      preAllocatedVUs: 100,
-      maxVUs: Number(__ENV.MAX_VUS || 3000),
+      preAllocatedVUs,
+      maxVUs,
       stages: [
         { target: 10, duration: '10s' },
         { target: 200, duration: '120s' },
