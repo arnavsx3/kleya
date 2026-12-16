@@ -5,9 +5,23 @@ cd "$REPO_ROOT"
 
 mkdir -p results/raw results/summary
 
-ssh_pubkey="$(cat "${SSH_KEY}.pub")"
 identity_arn="$(aws sts get-caller-identity --query Arn --output text)"
 ssh_cidr="${SSH_ALLOWED_CIDR:-$(curl -4 -fsS https://checkip.amazonaws.com)/32}"
+
+if ! aws ec2 describe-key-pairs --key-names "$KEY_NAME" >/dev/null 2>&1; then
+  if [ ! -f "$SSH_KEY" ]; then
+    echo "Generating local SSH key ${SSH_KEY}..."
+    ssh-keygen -t ed25519 -f "$SSH_KEY" -N '' -C "$KEY_NAME" -q
+  fi
+  echo "Importing key pair ${KEY_NAME}..."
+  aws ec2 import-key-pair \
+    --key-name "$KEY_NAME" \
+    --public-key-material "fileb://${SSH_KEY}.pub" >/dev/null
+fi
+if [ ! -f "$SSH_KEY" ]; then
+  echo "Key pair ${KEY_NAME} exists in AWS but ${SSH_KEY} is missing locally." >&2
+  exit 1
+fi
 
 if ! stack_exists; then
   echo "Creating stack ${STACK_NAME} (this takes ~15-20 min for EKS + node group)..."
@@ -22,7 +36,7 @@ if ! stack_exists; then
       "ParameterKey=NodeInstanceType,ParameterValue=${NODE_INSTANCE_TYPE:-m7i.large}" \
       "ParameterKey=LoadInstanceType,ParameterValue=${LOAD_INSTANCE_TYPE:-c7i.xlarge}" \
       "ParameterKey=AdminPrincipalArn,ParameterValue=${identity_arn}" \
-      "ParameterKey=SshPublicKey,ParameterValue=${ssh_pubkey}" \
+      "ParameterKey=KeyName,ParameterValue=${KEY_NAME}" \
       "ParameterKey=SshAllowedCidr,ParameterValue=${ssh_cidr}" >/dev/null
 else
   echo "Stack ${STACK_NAME} already exists."

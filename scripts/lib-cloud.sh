@@ -8,7 +8,8 @@ AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_REGION
 export KUBECONFIG="${KUBECONFIG:-$REPO_ROOT/results/raw/kubeconfig-cloud}"
 
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/kleya-load}"
+KEY_NAME="${KEY_NAME:-kleya-load}"
 SSH_USER="${SSH_USER:-ec2-user}"
 SSH_OPTS=(
   -i "$SSH_KEY"

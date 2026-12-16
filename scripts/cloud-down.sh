@@ -49,3 +49,5 @@ if ! aws cloudformation wait stack-delete-complete --stack-name "$STACK_NAME"; t
   exit 1
 fi
 echo "Stack ${STACK_NAME} deleted."
+aws ec2 delete-key-pair --key-name "$KEY_NAME" >/dev/null 2>&1 || true
+rm -f "$SSH_KEY" "${SSH_KEY}.pub" "$KUBECONFIG" results/raw/cloud-state.txt

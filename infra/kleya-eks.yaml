@@ -24,9 +24,10 @@ Parameters:
   AdminPrincipalArn:
     Type: String
     Description: IAM principal ARN granted EKS cluster admin access.
-  SshPublicKey:
+  KeyName:
     Type: String
-    Description: OpenSSH public key material imported for the load host.
+    Default: kleya-load
+    Description: Existing EC2 key pair name for SSH to the load host.
   SshAllowedCidr:
     Type: String
     Default: 0.0.0.0/0
@@ -117,12 +118,6 @@ Resources:
     Properties:
       SubnetId: !Ref PublicSubnet2
       RouteTableId: !Ref PublicRouteTable
-
-  LoadKeyPair:
-    Type: AWS::EC2::KeyPair
-    Properties:
-      KeyName: !Sub '${ClusterName}-load'
-      PublicKeyMaterial: !Ref SshPublicKey
 
   LoadSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -260,7 +255,7 @@ Resources:
     Properties:
       ImageId: !Ref LatestAl2023Ami
       InstanceType: !Ref LoadInstanceType
-      KeyName: !Ref LoadKeyPair
+      KeyName: !Ref KeyName
       SubnetId: !Ref PublicSubnet1
       SecurityGroupIds:
         - !Ref LoadSecurityGroup
