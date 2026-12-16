@@ -26,7 +26,7 @@ export const options = {
       rate: 5,
       timeUnit: '1s',
       duration: `${PROBE_SECONDS}s`,
-      preAllocatedVUs: 10,
+      preAllocatedVUs: 200,
       maxVUs: 200,
       gracefulStop: '0s',
       exec: 'probe',
