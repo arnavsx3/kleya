@@ -227,8 +227,8 @@ RATE=360 scripts/run-cloud.sh plateau C 2
 scripts/cloud-down.sh
 ```
 
-The EKS stack was torn down after the measurements; only the committed
-summaries are kept.
+The EKS stack was torn down after the measurements and the AWS account was
+swept clean of billable resources; only the committed summaries are kept.
 
 ## Stack
 
